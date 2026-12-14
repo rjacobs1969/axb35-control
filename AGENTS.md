@@ -9,8 +9,12 @@ link to this file.
 ```
 helper/       axb35-helper: the only code that runs as root. No dependencies. lib.rs holds every
               check and the steps; main.rs runs them. The app links lib.rs for the same checks.
-src-tauri/    The app: sensors.rs (readings, no root), profiles.rs (settings, profiles, config
-              file), privileged.rs (pkexec), lib.rs (commands, tray).
+core/         axb35-core, shared by the window and the MCP server: sensors.rs (readings, no
+              root), profiles.rs (settings, profiles, config file), privileged.rs (pkexec),
+              lib.rs (the status report, warnings).
+src-tauri/    The window's backend: lib.rs (commands, tray; reads the config file again when
+              the MCP server wrote it).
+mcp/          axb35-mcp: the MCP server over stdio (JSON-RPC by hand, no SDK); --read-only.
 src/          The window: Vue 3 + TypeScript. api.ts mirrors the Rust types.
 packaging/    The polkit action and the menu entry.
 scripts/      install-helper.sh (root part), install-app.sh (user part).
@@ -23,9 +27,12 @@ scripts/      install-helper.sh (root part), install-app.sh (user part).
   before the first step. A new kind of change gets its checks and tests in `helper/src/lib.rs`
   first. Do not add dependencies to the helper.
 - **Readings need no root.** Never read through the helper.
-- **Nothing in development touches the hardware.** Run the app with `AXB35_DRY_RUN=1`; use
-  `axb35-helper check`. Applying real limits or fan settings, or installing the helper or the
-  polkit action, is the owner's call each time.
+- **The window and the MCP server stay alike.** Shared logic goes in `core/`, not in either of
+  them. A change to what the window can apply gets its MCP tool (schema and description) too.
+- **Nothing in development touches the hardware.** Run the app and the MCP server with
+  `AXB35_DRY_RUN=1`; use `axb35-helper check`. The MCP tests run in dry run. Applying real
+  limits or fan settings, or installing the helper or the polkit action, is the owner's call
+  each time.
 - English everywhere in the repository; the window is English only for now.
 - Commit messages: conventional commits.
 
@@ -34,6 +41,8 @@ scripts/      install-helper.sh (root part), install-app.sh (user part).
 ```bash
 bun run typecheck
 (cd helper && cargo test)
-(cd src-tauri && cargo test)
+(cd core && cargo test)
+(cd mcp && cargo test)
 bun run tauri build --no-bundle
+(cd mcp && cargo build --release)
 ```

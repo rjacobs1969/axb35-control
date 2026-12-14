@@ -1,0 +1,16 @@
+[package]
+name = "axb35-mcp"
+version = "0.1.0"
+edition = "2024"
+description = "MCP server (stdio) of AXB35 Control: readings, profiles, power limits and fans of the AXB35-02 board"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+axb35-core = { path = "../core" }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

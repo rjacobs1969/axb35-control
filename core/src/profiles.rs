@@ -1,5 +1,5 @@
-//! Settings as the window edits them, the saved profiles, and what was applied last, kept in
-//! `~/.config/axb35-control/config.json`. Settings become the helper's assignments here, and are
+//! Settings as the window and the MCP server take them, the saved profiles, and what was applied
+//! last, kept in `~/.config/axb35-control/config.json`. Settings become the helper's assignments here, and are
 //! checked by the helper's own code before anything asks for root.
 
 use axb35_helper::{Error, Request};
@@ -172,6 +172,26 @@ impl Config {
         Ok(())
     }
 
+    /// Records settings as applied, merged over the ones applied before: parts left out stay as they
+    /// were, and a new board power mode drops the earlier limits (the board may set its own).
+    pub fn record(&mut self, name: &str, settings: &Settings, at: u64) {
+        let mut merged = self.last_applied.as_ref().map(|a| a.settings.clone()).unwrap_or_default();
+        if settings.power_mode.is_some() {
+            merged.power_mode = settings.power_mode.clone();
+            merged.limits = None;
+        }
+        merged.limits = settings.limits.or(merged.limits);
+        merged.cpu_fans = settings.cpu_fans.or(merged.cpu_fans);
+        merged.system_fan = settings.system_fan.or(merged.system_fan);
+        self.last_applied = Some(Applied { name: name.to_owned(), settings: merged, at });
+    }
+
+    /// The profile of this name, case ignored.
+    pub fn profile(&self, name: &str) -> Option<&Profile> {
+        let name = name.trim();
+        self.profiles.iter().find(|p| p.name.trim().eq_ignore_ascii_case(name))
+    }
+
     /// Whether the limits in effect differ from the ones applied last: the chip forgets them on
     /// a reboot and may on sleep, and the board's power mode can set its own.
     pub fn limits_reset(&self, now: Option<&crate::sensors::Limits>) -> bool {
@@ -235,6 +255,27 @@ mod tests {
         std::fs::write(&path, b"{ not json").unwrap();
         assert_eq!(Config::load(&path), Config::default());
         assert!(path.with_extension("json.unreadable").exists());
+    }
+
+    #[test]
+    fn a_record_merges_over_the_last_and_a_power_mode_drops_the_old_limits() {
+        let mut config = Config::default();
+        let gaming = builtin_profiles()[2].settings.clone();
+        config.record("Gaming", &gaming, 1);
+        let fans_only = Settings { cpu_fans: Some(Fan::Fixed { level: 5 }), ..Settings::default() };
+        config.record("Custom", &fans_only, 2);
+        let last = config.last_applied.clone().unwrap();
+        assert_eq!((last.name.as_str(), last.at), ("Custom", 2));
+        assert_eq!(last.settings.limits, gaming.limits);
+        assert_eq!(last.settings.cpu_fans, Some(Fan::Fixed { level: 5 }));
+        assert_eq!(last.settings.system_fan, gaming.system_fan);
+
+        config.record("Custom", &Settings { power_mode: Some("balanced".into()), ..Settings::default() }, 3);
+        let last = config.last_applied.clone().unwrap();
+        assert_eq!(last.settings.limits, None);
+        assert_eq!(last.settings.power_mode.as_deref(), Some("balanced"));
+        assert_eq!(config.profile(" gaming ").map(|p| p.name.as_str()), Some("Gaming"));
+        assert!(config.profile("Turbo").is_none());
     }
 
     #[test]

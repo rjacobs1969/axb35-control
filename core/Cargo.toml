@@ -1,0 +1,12 @@
+[package]
+name = "axb35-core"
+version = "0.1.0"
+edition = "2024"
+description = "What the AXB35 Control window and MCP server share: readings, profiles, the helper call"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+axb35-helper = { path = "../helper" }

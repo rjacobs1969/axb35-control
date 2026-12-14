@@ -2,7 +2,8 @@
 //! `scripts/install-helper.sh` installs lets the user of the active desktop session run it
 //! without a password, and nobody else.
 //!
-//! `AXB35_DRY_RUN=1` makes the app change nothing: an apply returns the steps it would make.
+//! `AXB35_DRY_RUN=1` makes the app and the MCP server change nothing: an apply returns the steps it
+//! would make.
 
 use crate::profiles::Settings;
 use axb35_helper::INSTALL_PATH;
@@ -31,13 +32,18 @@ pub fn plan(settings: &Settings) -> Result<Vec<String>, String> {
     Ok(request.steps().iter().map(ToString::to_string).collect())
 }
 
-/// Applies the settings and returns what the helper reports.
+/// Applies the settings and returns what the helper reports (dry run with `AXB35_DRY_RUN=1`).
 pub fn apply(settings: &Settings) -> Result<String, String> {
+    apply_with(settings, dry_run())
+}
+
+/// Applies the settings, or with `dry_run` only lists the steps.
+pub fn apply_with(settings: &Settings, dry_run: bool) -> Result<String, String> {
     let request = settings.to_request().map_err(|e| e.to_string())?;
     if request.is_empty() {
         return Err("nothing to change".into());
     }
-    if dry_run() {
+    if dry_run {
         let steps: Vec<String> = request.steps().iter().map(|s| format!("would {s}")).collect();
         return Ok(format!("Dry run (AXB35_DRY_RUN=1), nothing changed:\n{}", steps.join("\n")));
     }

@@ -1,34 +1,30 @@
 //! AXB35 Control: power limits and fans of a Sixunited AXB35-02 board (Ryzen AI Max, Strix Halo).
 //!
-//! The window reads everything itself, without root ([`sensors`]). Changes go through the
-//! privileged helper ([`privileged`]), whose own code checks them first ([`profiles`]). A tray
-//! menu applies the saved profiles without opening the window.
+//! The readings, settings and the helper call are in `axb35-core`, shared with the MCP server. This
+//! crate is the window's side: its commands, and a tray menu that applies the saved profiles.
+//! The config file may also change under the window (the MCP server applies and records too); the
+//! window reads it again when it does.
 
-mod privileged;
-mod profiles;
-mod sensors;
-
-use profiles::{Applied, Config, Profile, Settings};
+use axb35_core::profiles::{Config, Profile, Settings};
+use axb35_core::{Report, privileged, sensors};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::SystemTime;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-struct AppState {
-    config: Mutex<Config>,
-    path: PathBuf,
-    roots: sensors::Roots,
+struct Loaded {
+    config: Config,
+    /// The config file's change time when it was last read or written here.
+    modified: Option<SystemTime>,
 }
 
-#[derive(Serialize)]
-struct StatusReply {
-    #[serde(flatten)]
-    status: sensors::Status,
-    helper: privileged::HelperInfo,
-    last_applied: Option<Applied>,
-    limits_reset: bool,
+struct AppState {
+    loaded: Mutex<Loaded>,
+    path: PathBuf,
+    roots: sensors::Roots,
 }
 
 #[derive(Clone, Serialize)]
@@ -38,31 +34,55 @@ struct AppliedEvent {
     message: String,
 }
 
-#[tauri::command]
-fn status(state: State<AppState>) -> StatusReply {
-    let status = sensors::read(&state.roots);
-    let config = state.config.lock().expect("config lock");
-    StatusReply {
-        limits_reset: config.limits_reset(status.limits.as_ref()),
-        last_applied: config.last_applied.clone(),
-        helper: privileged::info(),
-        status,
+fn modified(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Reads the config file again if something else wrote it; tells the window when the profiles
+/// changed.
+fn reload_if_changed(app: &AppHandle, state: &AppState) {
+    let now = modified(&state.path);
+    let mut loaded = state.loaded.lock().expect("config lock");
+    if now.is_none() || now == loaded.modified {
+        return;
     }
+    let config = Config::load(&state.path);
+    let profiles_changed = config.profiles != loaded.config.profiles;
+    *loaded = Loaded { config, modified: now };
+    if profiles_changed {
+        let profiles = loaded.config.profiles.clone();
+        drop(loaded);
+        refresh_tray(app, &profiles);
+        let _ = app.emit("profiles-changed", ());
+    }
+}
+
+fn save(state: &AppState, loaded: &mut Loaded) -> Result<(), String> {
+    loaded.config.save(&state.path).map_err(|e| format!("{}: {e}", state.path.display()))?;
+    loaded.modified = modified(&state.path);
+    Ok(())
+}
+
+#[tauri::command]
+fn status(app: AppHandle, state: State<AppState>) -> Report {
+    reload_if_changed(&app, &state);
+    let loaded = state.loaded.lock().expect("config lock");
+    axb35_core::report(&state.roots, &loaded.config)
 }
 
 #[tauri::command]
 fn profiles(state: State<AppState>) -> Vec<Profile> {
-    state.config.lock().expect("config lock").profiles.clone()
+    state.loaded.lock().expect("config lock").config.profiles.clone()
 }
 
 #[tauri::command]
 fn save_profiles(app: AppHandle, state: State<AppState>, profiles: Vec<Profile>) -> Result<(), String> {
     Config::check_profiles(&profiles)?;
-    let mut config = state.config.lock().expect("config lock");
-    config.profiles = profiles;
-    config.save(&state.path).map_err(|e| format!("{}: {e}", state.path.display()))?;
-    let profiles = config.profiles.clone();
-    drop(config);
+    let mut loaded = state.loaded.lock().expect("config lock");
+    loaded.config.profiles = profiles;
+    save(&state, &mut loaded)?;
+    let profiles = loaded.config.profiles.clone();
+    drop(loaded);
     refresh_tray(&app, &profiles);
     Ok(())
 }
@@ -79,31 +99,21 @@ async fn apply(app: AppHandle, name: String, settings: Settings) -> Result<Strin
         .map_err(|e| e.to_string())?
 }
 
-/// Applies settings, records them as the last applied (merged over the earlier ones), and tells
-/// the window, which may not be the one that asked (the tray applies too).
+/// Applies settings, records them as the last applied, and tells the window, which may not be the
+/// one that asked (the tray applies too).
 fn apply_and_record(app: &AppHandle, name: &str, settings: &Settings) -> Result<String, String> {
     let result = privileged::apply(settings);
     if result.is_ok() && !privileged::dry_run() {
         let state = app.state::<AppState>();
-        let mut config = state.config.lock().expect("config lock");
-        let mut merged = config.last_applied.as_ref().map(|a| a.settings.clone()).unwrap_or_default();
-        if settings.power_mode.is_some() {
-            // The board may set its own limits with its mode: the earlier ones no longer hold.
-            merged.power_mode = settings.power_mode.clone();
-            merged.limits = None;
-        }
-        merged.limits = settings.limits.or(merged.limits);
-        merged.cpu_fans = settings.cpu_fans.or(merged.cpu_fans);
-        merged.system_fan = settings.system_fan.or(merged.system_fan);
-        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        config.last_applied = Some(Applied { name: name.to_owned(), settings: merged, at });
-        if let Err(e) = config.save(&state.path) {
-            eprintln!("axb35-control: could not save {}: {e}", state.path.display());
+        reload_if_changed(app, &state);
+        let mut loaded = state.loaded.lock().expect("config lock");
+        loaded.config.record(name, settings, axb35_core::now());
+        if let Err(e) = save(&state, &mut loaded) {
+            eprintln!("axb35-control: could not save: {e}");
         }
     }
     let message = match &result {
-        Ok(text) => text.clone(),
-        Err(text) => text.clone(),
+        Ok(text) | Err(text) => text.clone(),
     };
     let _ = app.emit("applied", AppliedEvent { name: name.to_owned(), ok: result.is_ok(), message });
     result
@@ -142,7 +152,7 @@ fn on_tray_menu(app: &AppHandle, event: MenuEvent) {
             let _ = window.set_focus();
         }
     } else if let Some(index) = id.strip_prefix("profile:").and_then(|i| i.parse::<usize>().ok()) {
-        let profile = app.state::<AppState>().config.lock().expect("config lock").profiles.get(index).cloned();
+        let profile = app.state::<AppState>().loaded.lock().expect("config lock").config.profiles.get(index).cloned();
         if let Some(profile) = profile {
             let app = app.clone();
             tauri::async_runtime::spawn_blocking(move || {
@@ -155,13 +165,13 @@ fn on_tray_menu(app: &AppHandle, event: MenuEvent) {
 }
 
 pub fn run() {
-    let path = profiles::config_path();
-    let config = Config::load(&path);
+    let path = axb35_core::profiles::config_path();
+    let loaded = Loaded { config: Config::load(&path), modified: modified(&path) };
     tauri::Builder::default()
-        .manage(AppState { config: Mutex::new(config), path, roots: sensors::Roots::system() })
+        .manage(AppState { loaded: Mutex::new(loaded), path, roots: sensors::Roots::system() })
         .invoke_handler(tauri::generate_handler![status, profiles, save_profiles, plan, apply])
         .setup(|app| {
-            let profiles = app.state::<AppState>().config.lock().expect("config lock").profiles.clone();
+            let profiles = app.state::<AppState>().loaded.lock().expect("config lock").config.profiles.clone();
             let menu = tray_menu(app.handle(), &profiles)?;
             let mut tray = TrayIconBuilder::with_id("main").menu(&menu).tooltip("AXB35 Control").on_menu_event(on_tray_menu);
             if let Some(icon) = app.default_window_icon() {

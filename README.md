@@ -19,6 +19,8 @@ MiniPC, Corsair AI Workstation 300.
   (120 W, gaming curve).
 - After a reboot or sleep, when the chip has forgotten the limits, the window says so and offers
   to apply the last ones again.
+- An **MCP server** (`axb35-mcp`), so an AI assistant such as Claude can read the board and apply
+  profiles, limits and fan settings through the same checks.
 
 The fan card with the CPU fans on a curve (the line is the board temperature now, the dot the
 fans' level):
@@ -88,6 +90,43 @@ The board's power mode is written first (the board may set its own limits with i
 limits, then the fans. A curve is written before its fan is switched to it, and a fan is switched
 to fixed before its level is set.
 
+## MCP server
+
+`axb35-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, installed
+with the app by `scripts/install-app.sh`. It reads the board as the window does and applies through the
+same helper with the same checks. What it applies is recorded in the same config file, so the window
+shows it.
+
+| Tool | Changes something | What it does |
+|---|---|---|
+| `get_status` | no | readings, limits in effect, fans, power mode, last applied, whether the limits were reset |
+| `list_profiles` | no | the saved profiles and which one is active |
+| `check_settings` | no | the exact steps an apply would make, or why it would be refused, and warnings |
+| `apply_profile` | yes | applies a saved profile by name |
+| `apply_settings` | yes | applies limits, the board's power mode and/or fan settings; parts left out stay |
+
+`axb35-mcp --read-only` offers only the first three. With `AXB35_DRY_RUN=1`, every apply lists its
+steps and changes nothing.
+
+Claude Code:
+
+```bash
+claude mcp add --scope user axb35-control -- ~/.local/bin/axb35-mcp
+```
+
+Claude Desktop and other clients (`mcpServers` in their JSON config):
+
+```json
+{
+  "mcpServers": {
+    "axb35-control": { "command": "/home/YOU/.local/bin/axb35-mcp", "args": [] }
+  }
+}
+```
+
+Most clients ask before each call of a tool that changes something; the apply tools are marked as such
+(`readOnlyHint: false`).
+
 ## Things to know
 
 - The limits last until a reboot and may be lost on sleep; the board's power mode may set its own.
@@ -104,11 +143,14 @@ bun install
 AXB35_DRY_RUN=1 bun run tauri dev   # applying only lists the steps
 bun run typecheck
 (cd helper && cargo test)           # the helper's checks
-(cd src-tauri && cargo test)        # readings, profiles, plans
+(cd core && cargo test)             # readings, profiles, plans, warnings
+(cd mcp && cargo test)              # the MCP server
 bun run tauri build --no-bundle     # src-tauri/target/release/axb35-control
+(cd mcp && cargo build --release)   # mcp/target/release/axb35-mcp
 ```
 
-Stack: Tauri 2 (Rust) with a Vue 3 + TypeScript window built by Vite; Bun for packages.
+Stack: Tauri 2 (Rust) with a Vue 3 + TypeScript window built by Vite; Bun for packages. The
+readings, profiles and the helper call are in `core/`, shared by the window and the MCP server.
 
 ## License
 

@@ -81,6 +81,8 @@ export const api = {
   apply: (name: string, settings: Settings) => invoke<string>('apply', { name, settings }),
   onApplied: (handler: (event: AppliedEvent) => void): Promise<UnlistenFn> =>
     listen<AppliedEvent>('applied', (e) => handler(e.payload)),
+  /** The config file was changed by something else (the MCP server) and its profiles differ. */
+  onProfilesChanged: (handler: () => void): Promise<UnlistenFn> => listen('profiles-changed', () => handler()),
 }
 
 /** The power steps: sustained (STAPM and slow), fast, APU. */

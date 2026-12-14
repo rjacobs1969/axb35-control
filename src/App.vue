@@ -119,6 +119,7 @@ const time = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([]
 
 let timer: ReturnType<typeof setInterval> | undefined
 let unlisten: (() => void) | undefined
+let unlistenProfiles: (() => void) | undefined
 onMounted(async () => {
   profiles.value = await api.profiles()
   await poll()
@@ -127,10 +128,14 @@ onMounted(async () => {
     show(event.ok, event.ok ? `Applied: ${event.name}` : `Not applied: ${event.name}`, event.message)
     poll()
   })
+  unlistenProfiles = await api.onProfilesChanged(async () => {
+    profiles.value = await api.profiles()
+  })
 })
 onUnmounted(() => {
   clearInterval(timer)
   unlisten?.()
+  unlistenProfiles?.()
 })
 </script>
 
