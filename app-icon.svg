@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2733"/>
+      <stop offset="1" stop-color="#0d1218"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset="1" stop-color="#ff8a3d"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <circle cx="512" cy="512" r="330" fill="none" stroke="#2f4152" stroke-width="28"/>
+  <g fill="#4cc9f0" opacity="0.92">
+    <path id="blade" d="M512 512 C 470 420, 470 290, 560 220 C 640 270, 620 400, 512 512 Z"/>
+    <use href="#blade" transform="rotate(72 512 512)"/>
+    <use href="#blade" transform="rotate(144 512 512)"/>
+    <use href="#blade" transform="rotate(216 512 512)"/>
+    <use href="#blade" transform="rotate(288 512 512)"/>
+  </g>
+  <circle cx="512" cy="512" r="96" fill="#0d1218"/>
+  <path d="M540 420 L470 530 L520 530 L490 620 L566 498 L514 498 Z" fill="url(#bolt)"/>
+</svg>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AXB35 Control
+GenericName=Power and fan control
+Comment=Power limits and fans of the Ryzen AI Max (Strix Halo) AXB35 board
+Exec=axb35-control
+Icon=axb35-control
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=power;fan;ryzenadj;strix;halo;tdp;

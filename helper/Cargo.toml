@@ -1,0 +1,19 @@
+[package]
+name = "axb35-helper"
+version = "0.1.0"
+edition = "2024"
+description = "Privileged helper of AXB35 Control: checks and applies power limits and fan settings"
+license = "GPL-3.0-or-later"
+publish = false
+
+# No dependencies on purpose: this program runs as root (through pkexec), so it stays small
+# enough to read in one sitting.
+[dependencies]
+
+[lib]
+name = "axb35_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "axb35-helper"
+path = "src/main.rs"

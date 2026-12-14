@@ -1,0 +1,25 @@
+[package]
+name = "axb35-control"
+version = "0.1.0"
+edition = "2024"
+description = "Power limits and fans of the Sixunited AXB35-02 board (Ryzen AI Max, Strix Halo)"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "axb35_control_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+axb35-helper = { path = "../helper" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
