@@ -20,6 +20,11 @@ MiniPC, Corsair AI Workstation 300.
 - After a reboot or sleep, when the chip has forgotten the limits, the window says so and offers
   to apply the last ones again.
 
+The fan card with the CPU fans on a curve (the line is the board temperature now, the dot the
+fans' level):
+
+![The fan card with a curve](docs/fans.png)
+
 ## What it needs
 
 | Part | What for | Without it |
