@@ -5,6 +5,8 @@
 //! The config file may also change under the window (the MCP server applies and records too); the
 //! window reads it again when it does.
 
+pub mod cli;
+
 use axb35_core::profiles::{Config, Profile, Settings};
 use axb35_core::{Report, privileged, sensors};
 use serde::Serialize;

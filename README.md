@@ -90,6 +90,27 @@ The board's power mode is written first (the board may set its own limits with i
 limits, then the fans. A curve is written before its fan is switched to it, and a fan is switched
 to fixed before its level is set.
 
+## From a launcher, a shortcut or a stream deck
+
+```bash
+axb35-control --apply "Gaming"            # a saved profile, by name (case ignored), without a window
+axb35-control --apply "Gaming" --notify   # the same, with a desktop notification of how it went
+```
+
+It goes through the same helper and checks as the window, and records the profile as the last
+applied, so an open window shows it. The exit code is 0 when it applied, 1 when not, 2 for a wrong
+command line. For a stream deck or a keyboard shortcut, a hidden launcher
+(`~/.local/share/applications/axb35-gaming.desktop`) does it:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=AXB35: Gaming
+Exec=/home/YOU/.local/bin/axb35-control --apply "Gaming" --notify
+Icon=axb35-control
+NoDisplay=true
+```
+
 ## MCP server
 
 `axb35-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio, installed
